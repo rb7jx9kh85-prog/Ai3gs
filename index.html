@@ -1,19 +1,12 @@
-<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=320"><title>IA</title>
+<!doctype html><html lang="fr"><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IA</title>
 <style>
-html,body{margin:0;padding:0;background:#b9c2cc;color:#111;font:16px Arial,sans-serif}body{width:320px;min-height:480px;margin:auto;background:linear-gradient(#dfe4e8,#aeb8c2)}
-.top{height:44px;line-height:44px;text-align:center;color:#fff;font-size:20px;font-weight:bold;background:linear-gradient(#6fa1d5 0%,#245487 48%,#153b68 52%,#3c70a5 100%);border-bottom:1px solid #102944;text-shadow:0 -1px #12304f;box-shadow:0 1px 2px #fff}
-.screen{margin:15px 8px}.panel{padding:10px;background:linear-gradient(#f8f8f8,#d8dce0);border:1px solid #71808d;border-radius:9px;box-shadow:0 1px 2px #fff,0 2px 4px #76818b}
-label{display:block;margin-bottom:6px;font-weight:bold;color:#222;text-shadow:0 1px #fff}input,textarea{box-sizing:border-box;width:100%;font:16px Arial;border:1px solid #788898;border-radius:5px;padding:8px;background:#fff;box-shadow:inset 0 1px 2px #aaa}textarea{height:78px}
-.button{margin-top:10px;width:100%;padding:8px;color:#fff;font-weight:bold;font-size:16px;border:1px solid #12385e;border-radius:7px;background:linear-gradient(#75a9df,#1e568d 50%,#174574 51%,#4d84bb);text-shadow:0 -1px #163b62;box-shadow:inset 0 1px rgba(255,255,255,.45),0 1px 2px #888}
-.button:active{background:#1e568d}.answer{margin-top:10px;padding:9px;background:#fff;border:1px solid #9aa5ad;border-radius:6px;white-space:pre-wrap;box-shadow:inset 0 1px 2px #bbb}.hidden{display:none}.error{color:#a00000;margin-top:8px;text-align:center;font-size:14px}.small{font-size:12px;color:#58636c;text-align:center;margin-top:12px;text-shadow:0 1px #fff}
-</style></head>
-<body><div class="top">IA</div><div class="screen">
-<div id="login" class="panel"><label>Mot de passe</label><input id="password" type="password" autocomplete="off"><input class="button" type="button" value="Entrer" onclick="login();return false"><div id="loginError" class="error"></div></div>
-<div id="app" class="panel hidden"><div><label>Votre question</label><textarea id="question"></textarea><input class="button" type="button" value="Envoyer" onclick="ask();return false"></div><div id="answer" class="answer hidden"></div><input class="button" type="button" value="Nouvelle conversation" onclick="newConversation();return false"><div class="small">IA · iPhone OS 3</div></div></div>
-<script>
-function xhr(method,url,data,done){var x=new XMLHttpRequest();x.onreadystatechange=function(){if(x.readyState==4)done(x.status,x.responseText)};x.open(method,url,true);x.setRequestHeader('Content-Type','application/json');x.send(data||null)}
-function login(){var p=document.getElementById('password').value;xhr('POST','/api/ask',JSON.stringify({password:p}),function(s,r){if(s==200){document.getElementById('login').className='panel hidden';document.getElementById('app').className='panel'}else document.getElementById('loginError').innerHTML='Mot de passe incorrect.'});return false}
-function ask(){var q=document.getElementById('question').value;if(!q)return false;var a=document.getElementById('answer');a.className='answer';a.innerHTML='Réponse en cours…';xhr('POST','/api/ask',JSON.stringify({question:q}),function(s,r){try{var d=JSON.parse(r);a.innerHTML=d.answer||d.error||'Erreur.'}catch(e){a.innerHTML='Erreur du serveur.'}});return false}
-function newConversation(){document.getElementById('question').value='';document.getElementById('answer').className='answer hidden'}
-</script></body></html>
+body{margin:0;background:#eee9dc;color:#192e40;font:17px Georgia,serif}
+h1{text-align:center;margin:0;font: bold 26px/48px Georgia;letter-spacing:3px;color:#fff4d7;background:#173047;background:-webkit-gradient(linear,left top,left bottom,from(#516679),color-stop(.49,#2b455d),color-stop(.51,#172f45),to(#102537));border-bottom:3px double #bb9957;text-shadow:0 -1px #000}
+.content{max-width:360px;margin:26px auto;padding:0 14px}
+label{display:block;margin:0 0 8px 3px;font-weight:bold;text-shadow:0 1px white}
+input,textarea,p{display:block;width:100%;-webkit-box-sizing:border-box;box-sizing:border-box;padding:11px;border:1px solid #b2a489;-webkit-border-radius:8px;border-radius:8px;background:#fffdf6;color:#192e40;font:17px Helvetica,Arial,sans-serif;margin:0 0 14px;-webkit-box-shadow:0 1px 1px white}
+input[type=submit]{-webkit-appearance:none;background:#18354a;background:-webkit-gradient(linear,left top,left bottom,from(#607489),color-stop(.49,#354e64),color-stop(.51,#193248),to(#25455d));border-color:#102537;color:#fff6df;text-shadow:0 -1px #000;font:bold 18px Georgia;cursor:pointer}
+input[type=submit]:active{background:#102537}
+input.reset{background:#e3dbc8;color:#263d50;text-shadow:0 1px white;border-color:#afa083;font-size:16px}
+p{white-space:pre-wrap;word-wrap:break-word;font:17px/1.4 Georgia}b{color:#805b24}
+</style></head><body><h1>IA</h1><div class="content"><form method="post" action="/api/ask" accept-charset="UTF-8"><label for="p">Mot de passe</label><input id="p" name="password" type="password" autocapitalize="off" autocorrect="off"><input type="submit" value="Entrer"></form></div></body></html>
