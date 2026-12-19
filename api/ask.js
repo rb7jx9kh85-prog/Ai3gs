@@ -17,7 +17,12 @@ export default async function handler(req,res){
  const now=Date.now()
  if(now>windowEnd){windowEnd=now+60000;attempts=calls=0}
  const sign=s=>createHmac('sha256',key||pass).update(pass+'|'+s).digest('hex')
- const chat='<form method="post" action="/api/ask"><label for="q">Votre question</label><textarea id="q" rows="3" name="question"></textarea><input type="submit" value="Envoyer"></form><form method="post" action="/api/ask"><input type="hidden" name="reset" value="1"><input class="reset" type="submit" value="Nouvelle conversation"></form>'
+ const models=['gpt-4.1-mini','gpt-4.1','gpt-4o-mini','gpt-4o']
+ const model=models.includes(b.model)?b.model:models[0]
+ const web=b.web==='1'
+ const options=models.map(m=>'<option value="'+m+'"'+(model===m?' selected':'')+'>'+m.toUpperCase()+'</option>').join('')
+ const media="<div id=\"media\" style=\"display:none\"><label for=\"file\">Photo ou vidéo</label><input type=\"file\" id=\"file\" accept=\"image/*,video/*\"><small id=\"status\">Vidéo : 6 images, sans son.</small><input type=\"hidden\" id=\"frames\" name=\"frames\"></div>\n<script>\n(function(){\n if(!window.URL||!URL.createObjectURL||!window.FileReader||!document.createElement('canvas').toDataURL)return;\n var file=document.getElementById('file'),out=document.getElementById('frames'),note=document.getElementById('status'),version=0;\n document.getElementById('media').style.display='block';\n out.value='';\n file.form.onsubmit=function(){if(file.value&&!out.value){alert('Attendez la fin de la préparation ou retirez le fichier.');return false}};\n file.onchange=function(){\n var id=++version,f=file.files[0],pics=[];\n out.value='';note.textContent='';if(!f)return;\n var video=f.type.indexOf('video/')===0,m=document.createElement(video?'video':'img'),url=URL.createObjectURL(f),done=false;\n note.textContent='Préparation…';\n function end(ok){\n if(done)return;done=true;URL.revokeObjectURL(url);\n if(id!==version)return;\n if(ok)out.value=pics.join('|');\n note.textContent=ok?(video?'6 images prêtes, sans son.':'Photo prête.'):'Fichier illisible. Choisissez un autre fichier.';\n }\n function capture(){\n if(done||id!==version)return end(false);\n try{\n var w=m.videoWidth||m.naturalWidth,h=m.videoHeight||m.naturalHeight,c=document.createElement('canvas'),s=Math.min(1,(video?640:1280)/Math.max(w,h));\n c.width=Math.max(1,Math.round(w*s));c.height=Math.max(1,Math.round(h*s));\n c.getContext('2d').drawImage(m,0,0,c.width,c.height);\n var pic=c.toDataURL('image/jpeg',0.78);\n if(pic.length>350000)pic=c.toDataURL('image/jpeg',0.45);\n if(pic.length>350000||pic.indexOf('data:image/jpeg;base64,')!==0)return end(false);\n pics.push(pic);\n if(video&&pics.length<6)seek();else end(true);\n }catch(e){end(false)}\n }\n function seek(){m.currentTime=m.duration*(pics.length+0.5)/6}\n m.onerror=function(){end(false)};\n if(video){m.muted=true;m.playsInline=true;m.preload='auto';m.onloadedmetadata=function(){if(isFinite(m.duration)&&m.duration>0)seek();else end(false)};m.onseeked=capture}\n else m.onload=capture;\n m.src=url;setTimeout(function(){end(false)},30000)\n };\n})();\n</script>"
+ const chat='<form method="post" action="/api/ask"><label for="model">Modèle</label><select id="model" name="model" style="width:100%;font-size:17px;margin-bottom:12px">'+options+'</select><label><input type="checkbox" name="web" value="1" style="display:inline;width:auto"'+(web?' checked':'')+'> Recherche web</label><label for="q">Votre question</label><textarea id="q" rows="3" name="question"></textarea>'+media+'<input type="submit" value="Envoyer"></form><form method="post" action="/api/ask"><input type="hidden" name="reset" value="1"><input class="reset" type="submit" value="Nouvelle conversation"></form>'
  let token=(req.headers.cookie||'').match(/(?:^|; *)ia3=([a-f0-9.]+)/)?.[1]||''
  if(typeof b.password==='string'){
   if(++attempts>15)return send('<p>Réessayez dans une minute.</p>'+login,429)
@@ -30,22 +35,31 @@ export default async function handler(req,res){
  const [exp,nonce,sig]=token.split('.')
  if(!(Number(exp)>now)||sig!==sign(exp+'.'+nonce))return send('<p>Session expirée. Activez les cookies dans Safari puis reconnectez-vous.</p>'+login,401)
  if(b.reset)return send(chat)
- const q=typeof b.question==='string'?b.question.trim():''
+ const pics=typeof b.frames==='string'&&b.frames?b.frames.split('|'):[]
+ if(pics.length>6||pics.some(p=>p.length>350000||!/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/=]+$/.test(p)))return send('<p>Image invalide.</p>'+chat,400)
+ const q=(typeof b.question==='string'?b.question.trim():'')||(pics.length?'Décris ce contenu.':'')
  if(!q||q.length>900)return send('<p>Écrivez entre 1 et 900 caractères.</p>'+chat,400)
  if(!key)return send('<p>Clé OpenAI absente sur Vercel.</p>'+chat,503)
  if(++calls>12)return send('<p>Réessayez dans une minute.</p>'+chat,429)
  let history=[]
  if(typeof b.history==='string'&&b.history.length<24000&&b.mac===sign(token+b.history))history=JSON.parse(Buffer.from(b.history,'base64url').toString())
  try{
-  history.push({role:'user',content:q})
-  const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',signal:AbortSignal.timeout(16000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.OPENAI_MODEL||'gpt-4o-mini',messages:[{role:'system',content:'Réponds en français naturel, précis et concis. Donne la réponse directement, sans Markdown. Si tu ignores un fait, dis-le.'},...history],max_completion_tokens:300})})
+  const content=[{type:'input_text',text:(pics.length>1?'Images successives de la vidéo, sans son. ':'')+q},...pics.map(image_url=>({type:'input_image',image_url}))]
+  const body={model,store:false,instructions:'Réponds en français, directement et brièvement. Cite les sources utilisées. Signale tes incertitudes.',input:[...history,{role:'user',content}],max_output_tokens:650}
+  if(web){body.tools=[{type:'web_search'}];body.tool_choice='required'}
+  const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',signal:AbortSignal.timeout(48000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(body)})
   if(!r.ok)return send('<p>'+(r.status===401?'Clé OpenAI refusée.':r.status===429?'Limite ou crédit OpenAI atteint.':'Erreur OpenAI '+r.status)+'</p>'+chat,502)
-  const answer=(await r.json()).choices[0].message.content.trim()
+  const output=(await r.json()).output
+  const parts=output.flatMap(x=>x.content||[]).filter(x=>x.type==='output_text')
+  const answer=parts.map(x=>x.text).join('\n').trim()
+  const links=parts.flatMap(x=>x.annotations||[]).filter(x=>x.type==='url_citation'&&/^https?:\/\//i.test(x.url)).slice(0,8).map(x=>'<br><a rel="noreferrer" href="'+escape(x.url).replaceAll('"','&quot;')+'">'+escape(x.title||x.url)+'</a>').join('')
+  const status=web?(output.some(x=>x.type==='web_search_call'&&x.status==='completed')?'Recherche web effectuée':'Recherche web non confirmée'):''
+  history.push({role:'user',content:q})
   if(!answer)throw Error()
   history.push({role:'assistant',content:answer})
   history=history.slice(-6)
   const data=Buffer.from(JSON.stringify(history)).toString('base64url')
   const hidden='<input type="hidden" name="history" value="'+data+'"><input type="hidden" name="mac" value="'+sign(token+data)+'">'
-  return send('<p><b>IA</b><br>'+escape(answer)+'</p>'+chat.replace('<label',hidden+'<label')+history.slice(0,-1).reverse().map(m=>'<p><b>'+(m.role==='user'?'Vous':'IA')+'</b><br>'+escape(m.content)+'</p>').join(''))
+  return send('<p><b>IA</b><br>'+escape(answer)+(web?'<br><small>'+status+'</small>':'')+links+'</p>'+chat.replace('<label',hidden+'<label')+history.slice(0,-1).reverse().map(m=>'<p><b>'+(m.role==='user'?'Vous':'IA')+'</b><br>'+escape(m.content)+'</p>').join(''))
  }catch{return send('<p>Réponse indisponible. Réessayez.</p>'+chat,502)}
 }
